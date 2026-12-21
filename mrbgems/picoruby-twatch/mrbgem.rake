@@ -10,4 +10,8 @@ MRuby::Gem::Specification.new('picoruby-twatch') do |spec|
   spec.add_dependency 'picoruby-axp202'
   spec.add_dependency 'picoruby-pcf8563'
   spec.add_dependency 'picoruby-st7789'
+  spec.add_dependency 'picoruby-yaml'
+  spec.add_dependency 'picoruby-network'
+  spec.add_dependency 'picoruby-socket'
+  spec.add_dependency 'picoruby-net-ntp'
 end

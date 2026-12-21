@@ -1,0 +1,92 @@
+require "yaml"
+require "network"
+require "net/ntp"
+require "socket"
+
+# Setting the RTC from NTP over Wi-Fi.
+#
+# The settings are a plain YAML file (default /home/wifi.yml, i.e. the
+# project's home/wifi.yml):
+#
+#   ssid: my-network
+#   password: secret
+#   country_code: JP        # optional (JP)
+#   ntp_server: ntp.nict.jp # optional (pool.ntp.org)
+#   utc_offset: 9           # hours, optional (9 = JST)
+#
+# The RTC keeps local time, so utc_offset is added to the NTP time.
+class TWatch
+  WIFI_CONFIG_PATH = "/home/wifi.yml"
+
+  # Returns a short message for the screen. Raises on failure.
+  def sync_time(config_path = WIFI_CONFIG_PATH)
+    raise "No #{config_path}" unless File.file?(config_path)
+    config = File.open(config_path, "r") { |f| YAML.load(f.read.to_s) }
+    raise "Bad #{config_path}" unless config.is_a?(Hash) && config["ssid"]
+
+    ssid = config["ssid"].to_s
+    password = config["password"].to_s
+    host = (config["ntp_server"] || "pool.ntp.org").to_s
+    utc_offset = (config["utc_offset"] || 9).to_i
+
+    wifi = Network::WiFi
+    unless wifi.initialized?
+      raise "Wi-Fi init failed" unless wifi.init((config["country_code"] || "JP").to_s)
+    end
+    wifi.enable_sta_mode
+    auth = password.empty? ? Network::WiFi::Auth::OPEN : Network::WiFi::Auth::WPA2_MIXED_PSK
+    connected = false
+    begin
+      begin
+        connected = wifi.connect_timeout(ssid, password.empty? ? nil : password, auth, 15)
+      rescue Network::ConnectTimeout
+        connected = false
+      end
+      raise "Can't join #{ssid}" unless connected
+
+      wait = 0
+      until wifi.link_connected?
+        raise "No IP address" if 50 <= wait
+        sleep_ms 100
+        wait += 1
+      end
+
+      unixtime = nil
+      tries = 0
+      while unixtime.nil?
+        begin
+          unixtime = Net::NTP.get(host, 123, 10)
+        rescue => e
+          tries += 1
+          raise "NTP: #{e.message}" if 3 <= tries
+          sleep_ms 500
+        end
+      end
+      raise "NTP failed" unless unixtime.is_a?(Integer)
+
+      local = unixtime + utc_offset * 3600
+      days = local / 86400
+      secs = local % 86400
+      ymd = TWatch.civil_from_days(days)
+      @rtc.set(ymd[0], ymd[1], ymd[2], secs / 3600, (secs / 60) % 60, secs % 60)
+      sprintf("Synced %02d:%02d", secs / 3600, (secs / 60) % 60)
+    ensure
+      wifi.disconnect if connected # Wi-Fi draws a lot; only keep it for the sync
+    end
+  end
+
+  # Days since 1970-01-01 -> [year, month, day] (Howard Hinnant's algorithm)
+  def self.civil_from_days(days)
+    z = days + 719468
+    era = z / 146097
+    doe = z - era * 146097
+    yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    y = yoe + era * 400
+    doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    mp = (5 * doy + 2) / 153
+    d = doy - (153 * mp + 2) / 5 + 1
+    m = mp < 10 ? mp + 3 : mp - 9
+    y += 1 if m <= 2
+    [y, m, d]
+  end
+end

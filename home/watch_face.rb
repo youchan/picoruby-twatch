@@ -13,6 +13,9 @@
 #   $screen_timeout_ms = 30_000  # keep the screen on longer
 #   $screen_timeout_ms = 0       # never turn it off (e.g. while using irb)
 #   $watch.brightness = 50
+#
+# NTP: put the Wi-Fi settings in home/wifi.yml (see home/wifi.yml.example)
+# and the clock is set at startup. To sync again: $watch.sync_time
 require "machine"
 require "twatch"
 
@@ -25,6 +28,24 @@ display.clear(ST7789::BLACK)
 wdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 gray = ST7789.color(160, 160, 160)
 yellow = ST7789.color(255, 200, 0)
+
+# Set the clock from NTP at startup when home/wifi.yml exists
+# (see TWatch#sync_time). Wi-Fi is turned off again right after.
+if File.file?(TWatch::WIFI_CONFIG_PATH)
+  display.text(40, 100, "Syncing time...", font: "terminus_12x24", color: gray)
+  begin
+    message = watch.sync_time
+    message_color = ST7789::GREEN
+  rescue => e
+    message = e.message
+    message_color = ST7789::RED
+    puts "sync_time: #{e.message}"
+  end
+  display.clear(ST7789::BLACK)
+  display.text(8, 100, message, font: "terminus_8x16", color: message_color)
+  sleep_ms 1500
+  display.clear(ST7789::BLACK)
+end
 
 tick_ms = 200
 sleep_poll_ms = 500 # how often the button is checked while asleep
