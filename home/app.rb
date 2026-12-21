@@ -1,12 +1,17 @@
-require "twatch"
-
-watch = TWatch.new
-display = watch.display
-display.clear(ST7789::BLACK)
-
-display.text(8, 8, "Hello, T-Watch!")
-display.text(8, 32, "PicoRuby", font: "terminus_16x32", color: ST7789.color(255, 64, 64))
-display.text(8, 80, "terminus_12x24", font: "terminus_12x24", color: ST7789::GREEN)
-display.text(8, 120, "scale 2", scale: 2, color: ST7789::BLUE, background: ST7789::WHITE)
-
-display.text(8, 200, "Battery: #{watch.power.battery_voltage} mV", font: "terminus_6x12")
+# Start the watch face (home/watch_face.rb) in a background task.
+#
+# R2P2 loads /home/app.rb before starting the shell, so an endless loop here
+# would keep the shell (and irb / file upload) from ever starting.
+# FemtoRuby (mruby/c) has no Task.new { }, but Task.create takes compiled
+# bytecode, and PicoRIDE compiles home/*.rb to .mrb at build time.
+if File.exist?("/home/watch_face.mrb")
+  file = File.open("/home/watch_face.mrb", "r")
+  bytecode = file.read
+  file.close
+  $watch_face_task = Task.create(bytecode)
+  $watch_face_task.name = "watch_face"
+  $watch_face_task.run
+else
+  # No compiled bytecode (e.g. uploaded as .rb): run it in the foreground.
+  load "/home/watch_face.rb"
+end

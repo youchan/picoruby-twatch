@@ -47,6 +47,57 @@ class AXP202
     write_register(REG_POWER_OUTPUT, read_register(REG_POWER_OUTPUT) & ~LDO2_BIT & 0xFF)
   end
 
+  REG_POWER_STATUS  = 0x00 # bit5 VBUS present, bit2 battery is charging (current direction)
+  REG_CHARGE_STATUS = 0x01 # bit6 charging, bit5 battery connected
+  REG_FUEL_GAUGE    = 0xB9 # bit7 1: not available, [6:0] percentage
+
+  def vbus_present?
+    (read_register(REG_POWER_STATUS) & 0x20) != 0
+  end
+
+  def battery_connected?
+    (read_register(REG_CHARGE_STATUS) & 0x20) != 0
+  end
+
+  def charging?
+    (read_register(REG_CHARGE_STATUS) & 0x40) != 0
+  end
+
+  # Battery level 0..100 from the AXP202 fuel gauge.
+  # Falls back to a rough estimate from the voltage (3.3V..4.2V) when the
+  # gauge has no value. nil without a battery.
+  def battery_percentage
+    return nil unless battery_connected?
+    gauge = read_register(REG_FUEL_GAUGE)
+    return gauge & 0x7F if (gauge & 0x80) == 0
+    mv = battery_voltage
+    percent = (mv - 3300) / 9
+    percent = 0 if percent < 0
+    percent = 100 if 100 < percent
+    percent
+  end
+
+  REG_BATT_CHARGE_CURRENT    = 0x7A # 0x7A [7:0] = bits 11..4, 0x7B [3:0] = bits 3..0
+  REG_BATT_DISCHARGE_CURRENT = 0x7C # 0x7C [7:0] = bits 12..5, 0x7D [4:0] = bits 4..0
+
+  # Battery charge / discharge current in milliamps (0.5mA / LSB)
+  def battery_charge_current
+    enable_battery_current_adc
+    data = @i2c.read(@address, 2, REG_BATT_CHARGE_CURRENT)
+    ((data.getbyte(0) << 4) | (data.getbyte(1) & 0x0F)) / 2
+  end
+
+  def battery_discharge_current
+    enable_battery_current_adc
+    data = @i2c.read(@address, 2, REG_BATT_DISCHARGE_CURRENT)
+    ((data.getbyte(0) << 5) | (data.getbyte(1) & 0x1F)) / 2
+  end
+
+  def enable_battery_current_adc
+    adc = read_register(REG_ADC_ENABLE1)
+    write_register(REG_ADC_ENABLE1, adc | 0xC0) if (adc & 0xC0) != 0xC0 # bit7 voltage, bit6 current
+  end
+
   # Battery voltage in millivolts (1.1mV / LSB)
   def battery_voltage
     write_register(REG_ADC_ENABLE1, read_register(REG_ADC_ENABLE1) | 0x80)

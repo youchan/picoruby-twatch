@@ -1,7 +1,9 @@
 require "gpio"
 require "i2c"
 require "spi"
+require "pwm"
 require "axp202"
+require "pcf8563"
 require "st7789"
 
 # LILYGO T-Watch 2020 V1
@@ -20,16 +22,19 @@ class TWatch
   TFT_DC   = 27
   TFT_BL   = 12
 
-  attr_reader :i2c, :power
+  attr_reader :i2c, :power, :rtc
 
   def initialize
     @i2c = I2C.new(unit: :ESP32_I2C0, frequency: 400_000, sda_pin: I2C_SDA, scl_pin: I2C_SCL)
     @power = AXP202.new(i2c: @i2c)
+    @rtc = PCF8563.new(i2c: @i2c)
     @display = nil
     @backlight = nil
+    @brightness = 100
   end
 
-  def display(rotation: 0)
+  # rotation 2 is upright when worn on the wrist (crown on the right)
+  def display(rotation: 2)
     return @display if @display
     # The display and its backlight are powered from AXP202 LDO2.
     @power.ldo2_voltage = 3300
@@ -43,8 +48,22 @@ class TWatch
     @display
   end
 
+  attr_reader :brightness
+
+  # Backlight brightness in percent (0 = off). PWM on TFT_BL.
+  def brightness=(percent)
+    percent = 0 if percent < 0
+    percent = 100 if 100 < percent
+    @brightness = percent
+    @backlight = PWM.new(TFT_BL, frequency: 5000, duty: percent) unless @backlight
+    @backlight.duty(percent)
+  end
+
+  # Turns the backlight off / on, keeping the brightness level for the next on.
   def backlight(on)
-    @backlight = GPIO.new(TFT_BL, GPIO::OUT) unless @backlight
-    @backlight.write(on ? 1 : 0)
+    level = @brightness
+    level = 100 if level == 0
+    self.brightness = on ? level : 0
+    @brightness = level
   end
 end

@@ -1,0 +1,78 @@
+# Watch face: time (PCF8563) and battery level (AXP202).
+#
+# home/app.rb runs this in its own task, so the R2P2 shell still starts
+# and you can use $watch from irb, e.g. to set the clock:
+#
+#   $watch.rtc.set(2026, 12, 21, 9, 30, 0)
+require "twatch"
+
+$watch = TWatch.new unless $watch
+watch = $watch
+display = watch.display
+display.clear(ST7789::BLACK)
+
+wdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+gray = ST7789.color(160, 160, 160)
+yellow = ST7789.color(255, 200, 0)
+
+last_min = -1
+last_sec = -1
+rtc_was_valid = nil
+battery_wait = 0
+current_wait = 0
+
+while true
+  if watch.rtc.valid?
+    v = watch.rtc.read_values # [year, mon, mday, hour, min, sec, wday]
+    if rtc_was_valid != true
+      display.fill_rect(0, 180, 240, 24, ST7789::BLACK)
+      rtc_was_valid = true
+      last_min = -1
+    end
+    if v[4] != last_min
+      display.text(40, 64, sprintf("%02d:%02d", v[3], v[4]), font: "terminus_16x32", scale: 2)
+      date = sprintf("%04d-%02d-%02d ", v[0], v[1], v[2]) + wdays[PCF8563.wday(v[0], v[1], v[2])]
+      display.text(64, 150, date, font: "terminus_8x16", color: gray)
+      last_min = v[4]
+    end
+    if v[5] != last_sec
+      display.text(200, 104, sprintf(":%02d", v[5]), font: "terminus_12x24", color: gray)
+      last_sec = v[5]
+    end
+  elsif rtc_was_valid != false
+    display.text(40, 64, "--:--", font: "terminus_16x32", scale: 2, color: gray)
+    display.text(56, 186, "Set the clock", font: "terminus_8x16", color: yellow)
+    rtc_was_valid = false
+  end
+
+  if battery_wait <= 0
+    percent = watch.power.battery_percentage
+    if percent
+      color = percent < 20 ? ST7789::RED : (percent < 50 ? yellow : ST7789::GREEN)
+      mark = watch.power.charging? ? "+" : " "
+      display.text(180, 4, mark + sprintf("%3d", percent) + "%", font: "terminus_12x24", color: color)
+    else
+      display.text(180, 4, " ---%", font: "terminus_12x24", color: gray)
+    end
+    battery_wait = 50 # 50 x 200ms = 10s
+  end
+  battery_wait -= 1
+
+  # Battery current / voltage, to see how much power the watch draws
+  if current_wait <= 0
+    power = watch.power
+    if power.charging?
+      line = sprintf("+%4dmA", power.battery_charge_current)
+      line_color = ST7789::GREEN
+    else
+      line = sprintf("-%4dmA", power.battery_discharge_current)
+      line_color = yellow
+    end
+    line = line + sprintf(" %4dmV", power.battery_voltage)
+    display.text(64, 216, line, font: "terminus_8x16", color: line_color)
+    current_wait = 10 # 10 x 200ms = 2s
+  end
+  current_wait -= 1
+
+  sleep_ms 200
+end
