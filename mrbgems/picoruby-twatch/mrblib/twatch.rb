@@ -22,6 +22,9 @@ class TWatch
   TFT_DC   = 27
   TFT_BL   = 12
 
+  # Backlight takes ~1mA per percent (130mA at 100%, ~30mA for the rest)
+  DEFAULT_BRIGHTNESS = 30
+
   attr_reader :i2c, :power, :rtc
 
   def initialize
@@ -30,7 +33,9 @@ class TWatch
     @rtc = PCF8563.new(i2c: @i2c)
     @display = nil
     @backlight = nil
-    @brightness = 100
+    @brightness = DEFAULT_BRIGHTNESS
+    @screen_on = false
+    @power.enable_pek_irq
   end
 
   # rotation 2 is upright when worn on the wrist (crown on the right)
@@ -45,6 +50,7 @@ class TWatch
                   sck_pin: TFT_SCK, copi_pin: TFT_MOSI, cs_pin: TFT_CS, mode: 0)
     @display = ST7789.new(spi: spi, dc_pin: TFT_DC, rotation: rotation)
     backlight(true)
+    @screen_on = true
     @display
   end
 
@@ -63,8 +69,31 @@ class TWatch
   # Turns the backlight off / on, keeping the brightness level for the next on.
   def backlight(on)
     level = @brightness
-    level = 100 if level == 0
+    level = DEFAULT_BRIGHTNESS if level == 0
     self.brightness = on ? level : 0
     @brightness = level
+  end
+  def screen_on?
+    @screen_on
+  end
+
+  # Backlight off and the panel in sleep mode (the frame memory is kept)
+  def screen_off
+    return unless @screen_on
+    backlight(false)
+    display.sleep
+    @screen_on = false
+  end
+
+  def screen_on
+    return if @screen_on
+    display.wake
+    backlight(true)
+    @screen_on = true
+  end
+
+  # true once per short press of the side button
+  def button_pressed?
+    @power.pek_short_pressed?
   end
 end

@@ -4,9 +4,20 @@
 # and you can use $watch from irb, e.g. to set the clock:
 #
 #   $watch.rtc.set(2026, 12, 21, 9, 30, 0)
+#
+# Power saving: the screen turns off after $screen_timeout_ms without a
+# press of the side button, and the ESP32 then light-sleeps (the whole VM
+# stops, the shell too) until the button is pressed again. A press while
+# the screen is on turns it off right away.
+#
+#   $screen_timeout_ms = 30_000  # keep the screen on longer
+#   $screen_timeout_ms = 0       # never turn it off (e.g. while using irb)
+#   $watch.brightness = 50
+require "machine"
 require "twatch"
 
 $watch = TWatch.new unless $watch
+$screen_timeout_ms = 10_000 unless $screen_timeout_ms
 watch = $watch
 display = watch.display
 display.clear(ST7789::BLACK)
@@ -15,13 +26,40 @@ wdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 gray = ST7789.color(160, 160, 160)
 yellow = ST7789.color(255, 200, 0)
 
+tick_ms = 200
+sleep_poll_ms = 500 # how often the button is checked while asleep
+
 last_min = -1
 last_sec = -1
 rtc_was_valid = nil
 battery_wait = 0
 current_wait = 0
+awake_ms = 0
 
 while true
+  if !watch.screen_on?
+    # Asleep: light-sleep between checks of the button
+    Machine.sleep(deep: false, source: :timer, ms: sleep_poll_ms)
+    if watch.button_pressed?
+      watch.screen_on
+      awake_ms = 0
+      last_min = -1 # redraw everything: the screen still shows the old time
+      last_sec = -1
+      battery_wait = 0
+      current_wait = 0
+    end
+    next
+  end
+
+  if watch.button_pressed?
+    watch.screen_off
+    next
+  end
+  if 0 < $screen_timeout_ms && $screen_timeout_ms <= awake_ms
+    watch.screen_off
+    next
+  end
+
   if watch.rtc.valid?
     v = watch.rtc.read_values # [year, mon, mday, hour, min, sec, wday]
     if rtc_was_valid != true
@@ -74,5 +112,6 @@ while true
   end
   current_wait -= 1
 
-  sleep_ms 200
+  sleep_ms tick_ms
+  awake_ms += tick_ms
 end

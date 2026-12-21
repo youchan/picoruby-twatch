@@ -98,6 +98,29 @@ class AXP202
     write_register(REG_ADC_ENABLE1, adc | 0xC0) if (adc & 0xC0) != 0xC0 # bit7 voltage, bit6 current
   end
 
+  REG_IRQ_ENABLE3 = 0x42 # bit1 PEK short press, bit0 PEK long press
+  REG_IRQ_STATUS3 = 0x4A # same bits; write 1 to clear
+
+  PEK_SHORT_PRESS = 0x02
+  PEK_LONG_PRESS  = 0x01
+
+  # The power key (PEK, the side button) is latched by the AXP202 as an IRQ
+  # status bit, so a press is not missed while the CPU sleeps.
+  def enable_pek_irq
+    write_register(REG_IRQ_ENABLE3, read_register(REG_IRQ_ENABLE3) | PEK_SHORT_PRESS | PEK_LONG_PRESS)
+    write_register(REG_IRQ_STATUS3, PEK_SHORT_PRESS | PEK_LONG_PRESS)
+  end
+
+  # true once per short press (clears the latched status)
+  def pek_short_pressed?
+    if (read_register(REG_IRQ_STATUS3) & PEK_SHORT_PRESS) != 0
+      write_register(REG_IRQ_STATUS3, PEK_SHORT_PRESS)
+      true
+    else
+      false
+    end
+  end
+
   # Battery voltage in millivolts (1.1mV / LSB)
   def battery_voltage
     write_register(REG_ADC_ENABLE1, read_register(REG_ADC_ENABLE1) | 0x80)

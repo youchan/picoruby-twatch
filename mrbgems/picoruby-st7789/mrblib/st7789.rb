@@ -18,7 +18,9 @@ class ST7789
   BDFFont.setup(self)
 
   SWRESET = 0x01
+  SLPIN   = 0x10
   SLPOUT  = 0x11
+  DISPOFF = 0x28
   NORON   = 0x13
   INVON   = 0x21
   DISPON  = 0x29
@@ -80,6 +82,21 @@ class ST7789
     @x_offset = r[1]
     @y_offset = r[2]
     command(MADCTL, [r[0]])
+  end
+
+  # Sleep mode: the panel stops driving the display but keeps its frame memory.
+  def sleep
+    command(DISPOFF)
+    command(SLPIN)
+    sleep_ms 5
+    nil
+  end
+
+  def wake
+    command(SLPOUT)
+    sleep_ms 120
+    command(DISPON)
+    nil
   end
 
   def fill_screen(color = @background)
