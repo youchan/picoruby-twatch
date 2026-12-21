@@ -51,11 +51,12 @@ class TWatch
   attr_reader :brightness
 
   # Backlight brightness in percent (0 = off). PWM on TFT_BL.
+  # The ESP32 PWM port uses a 14-bit LEDC timer, so it cannot go above ~4.8kHz.
   def brightness=(percent)
     percent = 0 if percent < 0
     percent = 100 if 100 < percent
     @brightness = percent
-    @backlight = PWM.new(TFT_BL, frequency: 5000, duty: percent) unless @backlight
+    @backlight = PWM.new(TFT_BL, frequency: 1000, duty: percent) unless @backlight
     @backlight.duty(percent)
   end
 
