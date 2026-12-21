@@ -36,6 +36,7 @@ class TWatch
     @brightness = DEFAULT_BRIGHTNESS
     @screen_on = false
     @power.enable_pek_irq
+    @power.enable_long_press_power_off(6)
   end
 
   # rotation 2 is upright when worn on the wrist (crown on the right)

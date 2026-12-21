@@ -7,7 +7,8 @@
 #
 # Power saving: the screen turns off after $screen_timeout_ms without a
 # press of the side button, and the ESP32 then light-sleeps (the whole VM
-# stops, the shell too) until the button is pressed again. A press while
+# stops, the shell too) until the button is pressed again. While USB is
+# connected it does not light-sleep, so the terminal keeps working. A press while
 # the screen is on turns it off right away.
 #
 #   $screen_timeout_ms = 30_000  # keep the screen on longer
@@ -59,8 +60,14 @@ awake_ms = 0
 
 while true
   if !watch.screen_on?
-    # Asleep: light-sleep between checks of the button
-    Machine.sleep(deep: false, source: :timer, ms: sleep_poll_ms)
+    # Asleep: light-sleep between checks of the button. Light sleep stops the
+    # UART too, so stay awake while USB is connected (the terminal keeps
+    # working, and the battery is charging anyway).
+    if watch.power.vbus_present?
+      sleep_ms sleep_poll_ms
+    else
+      Machine.sleep(deep: false, source: :timer, ms: sleep_poll_ms)
+    end
     if watch.button_pressed?
       watch.screen_on
       awake_ms = 0

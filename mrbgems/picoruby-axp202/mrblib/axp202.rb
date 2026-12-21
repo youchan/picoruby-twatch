@@ -106,9 +106,21 @@ class AXP202
 
   # The power key (PEK, the side button) is latched by the AXP202 as an IRQ
   # status bit, so a press is not missed while the CPU sleeps.
+  # Only the short press is used; the long press is left to the AXP202's own
+  # power-off (see enable_long_press_power_off).
   def enable_pek_irq
-    write_register(REG_IRQ_ENABLE3, read_register(REG_IRQ_ENABLE3) | PEK_SHORT_PRESS | PEK_LONG_PRESS)
+    write_register(REG_IRQ_ENABLE3, read_register(REG_IRQ_ENABLE3) | PEK_SHORT_PRESS)
     write_register(REG_IRQ_STATUS3, PEK_SHORT_PRESS | PEK_LONG_PRESS)
+  end
+
+  REG_PEK_SETTING = 0x36 # bit3: power off on a long press, [1:0] 4s/6s/8s/10s
+  POWER_OFF_TIMES = [4, 6, 8, 10]
+
+  # Holding the side button for this long turns the watch off (done by the
+  # AXP202 itself, whatever the ESP32 is doing).
+  def enable_long_press_power_off(seconds = 6)
+    index = POWER_OFF_TIMES.index(seconds) || 1
+    write_register(REG_PEK_SETTING, (read_register(REG_PEK_SETTING) & 0xF4) | 0x08 | index)
   end
 
   # true once per short press (clears the latched status)
