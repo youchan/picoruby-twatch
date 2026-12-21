@@ -1,4 +1,4 @@
 .r2p2-esp32/
 .r2p2-pico/
 .build_config.generated.rb
-home/wifi.yml
+home/config.yml

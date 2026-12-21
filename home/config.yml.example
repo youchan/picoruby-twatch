@@ -1,0 +1,9 @@
+# Settings for the watch. Copy to home/config.yml (which git ignores) and
+# fill in your values. Put new settings here too.
+#
+# Wi-Fi and NTP: the watch face sets the clock from NTP at startup.
+ssid: my-network
+password: secret
+country_code: JP
+ntp_server: ntp.nict.jp
+utc_offset: 9   # hours from UTC (9 = JST)

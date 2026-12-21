@@ -5,8 +5,8 @@ require "socket"
 
 # Setting the RTC from NTP over Wi-Fi.
 #
-# The settings are a plain YAML file (default /home/wifi.yml, i.e. the
-# project's home/wifi.yml):
+# The settings are in the device's config file, a plain YAML file
+# (default /home/config.yml, i.e. the project's home/config.yml):
 #
 #   ssid: my-network
 #   password: secret
@@ -16,13 +16,14 @@ require "socket"
 #
 # The RTC keeps local time, so utc_offset is added to the NTP time.
 class TWatch
-  WIFI_CONFIG_PATH = "/home/wifi.yml"
+  # Settings for the watch (Wi-Fi, NTP, ...). Add new settings here too.
+  CONFIG_PATH = "/home/config.yml"
 
   # Returns a short message for the screen. Raises on failure.
-  def sync_time(config_path = WIFI_CONFIG_PATH)
+  def sync_time(config_path = CONFIG_PATH)
     raise "No #{config_path}" unless File.file?(config_path)
     config = File.open(config_path, "r") { |f| YAML.load(f.read.to_s) }
-    raise "Bad #{config_path}" unless config.is_a?(Hash) && config["ssid"]
+    raise "No ssid in #{config_path}" unless config.is_a?(Hash) && config["ssid"]
 
     ssid = config["ssid"].to_s
     password = config["password"].to_s
