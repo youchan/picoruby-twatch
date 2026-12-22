@@ -1,7 +1,8 @@
 require "machine"
 
 # Runs the screens: left/right swipes switch them, the side button and a
-# timeout turn the screen off, and the ESP32 light-sleeps while it is off.
+# timeout turn the screen off, and the ESP32 light-sleeps while it is off
+# until the button is pressed or a screen's alarm_at comes (WatchScreen).
 #
 #   WatchApp.new(watch, [ClockScreen.new(watch), PresentationTimer.new(watch)]).run
 #
@@ -42,6 +43,25 @@ class WatchApp
     @next_update = 0
   end
 
+  # Index of the screen whose alarm comes first, or nil
+  def next_alarm_index
+    found = nil
+    i = 0
+    while i < @screens.size
+      at = @screens[i].alarm_at
+      found = i if at && (found.nil? || at < @screens[found].alarm_at)
+      i += 1
+    end
+    found
+  end
+
+  def wake_up(index)
+    @watch.screen_on
+    @watch.touch.reset
+    @awake_ms = 0
+    show(index) # redraw everything: the screen still shows old values
+  end
+
   def run
     show(@current)
     while true
@@ -56,16 +76,25 @@ class WatchApp
       # Asleep: light-sleep between checks of the button. Light sleep stops
       # the UART too, so stay awake while USB is connected (the terminal keeps
       # working, and the battery is charging anyway).
-      if watch.power.vbus_present?
-        sleep_ms SLEEP_POLL_MS
-      else
-        Machine.sleep(deep: false, source: :timer, ms: SLEEP_POLL_MS)
+      # A screen's alarm (e.g. a pomodoro phase ending) cuts the sleep short.
+      alarm_index = next_alarm_index
+      wait = SLEEP_POLL_MS
+      if alarm_index
+        until_alarm = @screens[alarm_index].alarm_at - Machine.board_millis
+        wait = until_alarm if until_alarm < wait
       end
-      if watch.button_pressed?
-        watch.screen_on
-        touch.reset
-        @awake_ms = 0
-        show(@current) # redraw everything: the screen still shows old values
+      if 0 < wait
+        if watch.power.vbus_present?
+          sleep_ms wait
+        else
+          Machine.sleep(deep: false, source: :timer, ms: wait)
+        end
+      end
+      if alarm_index && @screens[alarm_index].alarm_at && @screens[alarm_index].alarm_at <= Machine.board_millis
+        wake_up(alarm_index)
+        @screens[alarm_index].alarm(Machine.board_millis)
+      elsif watch.button_pressed?
+        wake_up(@current)
       end
       return
     end
