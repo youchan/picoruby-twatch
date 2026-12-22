@@ -52,7 +52,7 @@ class ST7789
     ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
   end
 
-  attr_reader :width, :height
+  attr_reader :width, :height, :rotation
   attr_accessor :foreground, :background
 
   def initialize(spi:, dc_pin:, rst_pin: -1, w: 240, h: 240, rotation: 0)
@@ -78,7 +78,8 @@ class ST7789
   end
 
   def rotation=(rotation)
-    r = ROTATIONS[rotation % 4]
+    @rotation = rotation % 4
+    r = ROTATIONS[@rotation]
     @x_offset = r[1]
     @y_offset = r[2]
     command(MADCTL, [r[0]])
