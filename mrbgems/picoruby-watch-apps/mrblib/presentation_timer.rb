@@ -131,13 +131,30 @@ class PresentationTimer < WatchScreen
       text = sprintf("+%02d:%02d", secs / 60, secs % 60)
       color = ST7789::RED
     end
-    return if text == @shown
+    return if text == @shown && color == @shown_color
     width = text.length * 32
-    # The text gets one character longer in overtime; clear what it leaves
-    display.fill_rect(40, TIME_Y, 160, TIME_H, ST7789::BLACK) if width != @shown_width
-    display.text((display.width - width) / 2, TIME_Y, text, font: "terminus_16x32", scale: 2, color: color)
+    x = (display.width - width) / 2
+    if @shown && width == @shown_width && color == @shown_color
+      # Only redraw the characters that changed (usually just the last digit):
+      # drawing at scale 2 is slow enough to make touches feel ignored
+      i = 0
+      while i < text.length
+        if text[i] != @shown[i]
+          display.text(x + i * 32, TIME_Y, text[i], font: "terminus_16x32", scale: 2, color: color)
+        end
+        i += 1
+      end
+    else
+      # The text gets one character longer in overtime; clear what it leaves
+      if width != @shown_width
+        clear_w = @shown_width < width ? width : @shown_width
+        display.fill_rect((display.width - clear_w) / 2, TIME_Y, clear_w, TIME_H, ST7789::BLACK)
+      end
+      display.text(x, TIME_Y, text, font: "terminus_16x32", scale: 2, color: color)
+    end
     @shown = text
     @shown_width = width
+    @shown_color = color
   end
 
   def redraw_controls

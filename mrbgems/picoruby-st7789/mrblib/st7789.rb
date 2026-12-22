@@ -145,9 +145,57 @@ class ST7789
 
   # Called by BDFFont::Drawable. Each element of data is one row of w bits;
   # the most significant bit is the leftmost pixel.
+  #
+  # Building the RGB565 bytes pixel by pixel in Ruby is slow (a 32x64 glyph,
+  # i.e. the timer's digits at scale 2, took long enough to make touches
+  # missed), so a glyph row is turned into its bytes once and cached by its
+  # bits; the same rows repeat a lot within and across glyphs.
+  ROW_CACHE_LIMIT = 256
+
   def draw_bitmap(x:, y:, w:, h:, data:)
     c = clip(x, y, w, h)
     return nil unless c
+    return draw_bitmap_slow(x, y, w, data, c) unless c[0] == x && c[2] == x + w
+
+    if @row_cache.nil? || @row_cache_w != w || @row_cache_fg != @foreground || @row_cache_bg != @background
+      @row_cache = {}
+      @row_cache_w = w
+      @row_cache_fg = @foreground
+      @row_cache_bg = @background
+      @fg_bytes = (@foreground >> 8).chr + (@foreground & 0xFF).chr
+      @bg_bytes = (@background >> 8).chr + (@background & 0xFF).chr
+    end
+    cache = @row_cache
+    set_window(x, c[1], w, c[3] - c[1])
+    @dc.write(1)
+    buf = ""
+    row = c[1]
+    while row < c[3]
+      bits = data[row - y]
+      line = cache[bits]
+      unless line
+        line = ""
+        mask = 1 << (w - 1)
+        while 0 < mask
+          line << ((bits & mask) == 0 ? @bg_bytes : @fg_bytes)
+          mask = mask >> 1
+        end
+        @row_cache = cache = {} if ROW_CACHE_LIMIT <= cache.size
+        cache[bits] = line
+      end
+      buf << line
+      if MAX_CHUNK <= buf.size
+        @spi.write(buf)
+        buf = ""
+      end
+      row += 1
+    end
+    @spi.write(buf) if 0 < buf.size
+    nil
+  end
+
+  # Pixel-by-pixel version for glyphs cut by the screen's left/right edge
+  def draw_bitmap_slow(x, y, w, data, c)
     x0 = c[0]
     y0 = c[1]
     x1 = c[2]
