@@ -19,6 +19,17 @@ class TWatch
   # Settings for the watch (Wi-Fi, NTP, ...). Add new settings here too.
   CONFIG_PATH = "/home/config.yml"
 
+  # The settings in CONFIG_PATH as a Hash ({} without the file). Read once.
+  def config
+    return @config if @config
+    @config = {}
+    if File.file?(CONFIG_PATH)
+      loaded = File.open(CONFIG_PATH, "r") { |f| YAML.load(f.read.to_s) }
+      @config = loaded if loaded.is_a?(Hash)
+    end
+    @config
+  end
+
   # Returns a short message for the screen. Raises on failure.
   def sync_time(config_path = CONFIG_PATH)
     raise "No #{config_path}" unless File.file?(config_path)

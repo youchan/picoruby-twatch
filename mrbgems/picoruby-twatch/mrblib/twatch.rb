@@ -5,6 +5,7 @@ require "pwm"
 require "axp202"
 require "pcf8563"
 require "st7789"
+require "touchscreen"
 
 # LILYGO T-Watch 2020 V1
 #
@@ -22,6 +23,13 @@ class TWatch
   TFT_DC   = 27
   TFT_BL   = 12
 
+  # FT6236 touch panel, on its own I2C bus
+  TOUCH_SDA = 23
+  TOUCH_SCL = 32
+
+  # Vibration motor
+  MOTOR_PIN = 4
+
   # Backlight takes ~1mA per percent (130mA at 100%, ~30mA for the rest)
   DEFAULT_BRIGHTNESS = 30
 
@@ -35,6 +43,8 @@ class TWatch
     @backlight = nil
     @brightness = DEFAULT_BRIGHTNESS
     @screen_on = false
+    @touch = nil
+    @motor = nil
     @power.enable_pek_irq
     @power.enable_long_press_power_off(6)
   end
@@ -91,6 +101,21 @@ class TWatch
     display.wake
     backlight(true)
     @screen_on = true
+  end
+
+  # Touch gestures (TouchScreen), in the same coordinates as the display
+  def touch
+    return @touch if @touch
+    touch_i2c = I2C.new(unit: :ESP32_I2C1, frequency: 400_000, sda_pin: TOUCH_SDA, scl_pin: TOUCH_SCL)
+    @touch = TouchScreen.new(FT6236.new(i2c: touch_i2c), rotation: display.rotation)
+  end
+
+  # Runs the vibration motor for ms milliseconds (blocks)
+  def vibrate(ms = 200)
+    @motor = GPIO.new(MOTOR_PIN, GPIO::OUT) unless @motor
+    @motor.write(1)
+    sleep_ms ms
+    @motor.write(0)
   end
 
   # true once per short press of the side button

@@ -7,3 +7,7 @@ password: secret
 country_code: JP
 ntp_server: ntp.nict.jp
 utc_offset: 9   # hours from UTC (9 = JST)
+
+# Presentation timer (swipe left on the clock)
+presentation_minutes: 5        # initial length
+presentation_warn_seconds: 60  # turns yellow and vibrates when this much is left
