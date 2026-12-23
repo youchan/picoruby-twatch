@@ -30,38 +30,81 @@ class TWatch
     @config
   end
 
-  # Joins the Wi-Fi network in config ("ssid", "password", "country_code").
-  # Raises on failure. Call wifi_disconnect when done: Wi-Fi draws a lot.
+  # Wi-Fi networks to try, in priority order: [[ssid, password], ...]
+  #
+  #   wifi:                 # tried from the top
+  #     - ssid: home
+  #       password: secret
+  #     - ssid: my-phone    # tethering when out
+  #       password: secret2
+  #
+  # The older flat form (ssid: / password: at the top level) is one network.
+  def wifi_networks
+    networks = []
+    list = config["wifi"]
+    if list.is_a?(Array)
+      list.each do |n|
+        networks << [n["ssid"].to_s, n["password"].to_s] if n.is_a?(Hash) && n["ssid"]
+      end
+    end
+    networks << [config["ssid"].to_s, config["password"].to_s] if config["ssid"]
+    networks
+  end
+
+  def wifi_configured?
+    !wifi_networks.empty?
+  end
+
+  # SSID of the network wifi_connect joined last
+  attr_reader :wifi_ssid
+
+  # Joins the first available network of wifi_networks. Raises when none
+  # can be joined. Call wifi_disconnect when done: Wi-Fi draws a lot.
+  #
+  # ESP32::WiFi has no scan, so the networks are tried one by one. A network
+  # that is not around fails quickly (the driver gives up once it finds no
+  # access point), so this costs a few seconds per missing network.
   def wifi_connect
-    config = self.config
-    raise "No ssid in #{CONFIG_PATH}" unless config["ssid"]
-    ssid = config["ssid"].to_s
-    password = config["password"].to_s
+    networks = wifi_networks
+    raise "No Wi-Fi in #{CONFIG_PATH}" if networks.empty?
     wifi = Network::WiFi
     unless wifi.initialized?
       raise "Wi-Fi init failed" unless wifi.init((config["country_code"] || "JP").to_s)
     end
     wifi.enable_sta_mode
-    auth = password.empty? ? Network::WiFi::Auth::OPEN : Network::WiFi::Auth::WPA2_MIXED_PSK
-    connected = false
-    begin
-      connected = wifi.connect_timeout(ssid, password.empty? ? nil : password, auth, 15)
-    rescue Network::ConnectTimeout
+    timeout = (config["wifi_timeout_seconds"] || 10).to_i
+    tried = []
+    i = 0
+    while i < networks.size
+      ssid = networks[i][0]
+      password = networks[i][1]
+      i += 1
+      tried << ssid
+      auth = password.empty? ? Network::WiFi::Auth::OPEN : Network::WiFi::Auth::WPA2_MIXED_PSK
       connected = false
-    end
-    raise "Can't join #{ssid}" unless connected
-    @wifi_connected = true
-
-    wait = 0
-    until wifi.link_connected?
-      if 50 <= wait
-        wifi_disconnect
-        raise "No IP address"
+      begin
+        connected = wifi.connect_timeout(ssid, password.empty? ? nil : password, auth, timeout)
+      rescue Network::ConnectTimeout
+        connected = false
       end
-      sleep_ms 100
-      wait += 1
+      unless connected
+        wifi.disconnect # stop the driver before the next try
+        next
+      end
+      @wifi_connected = true
+      @wifi_ssid = ssid
+      wait = 0
+      until wifi.link_connected?
+        if 50 <= wait
+          wifi_disconnect
+          raise "No IP address on #{ssid}"
+        end
+        sleep_ms 100
+        wait += 1
+      end
+      return ssid
     end
-    true
+    raise "Can't join " + tried.join("/")
   end
 
   def wifi_disconnect

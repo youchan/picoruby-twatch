@@ -35,7 +35,7 @@ display.clear(ST7789::BLACK)
 
 # Set the clock from NTP at startup when home/config.yml exists
 # (see TWatch#sync_time). Wi-Fi is turned off again right after.
-if watch.config["ssid"]
+if watch.wifi_configured?
   display.text(40, 100, "Syncing time...", font: "terminus_12x24", color: WatchScreen::GRAY)
   begin
     message = watch.sync_time
