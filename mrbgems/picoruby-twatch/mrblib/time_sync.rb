@@ -30,17 +30,13 @@ class TWatch
     @config
   end
 
-  # Returns a short message for the screen. Raises on failure.
-  def sync_time(config_path = CONFIG_PATH)
-    raise "No #{config_path}" unless File.file?(config_path)
-    config = File.open(config_path, "r") { |f| YAML.load(f.read.to_s) }
-    raise "No ssid in #{config_path}" unless config.is_a?(Hash) && config["ssid"]
-
+  # Joins the Wi-Fi network in config ("ssid", "password", "country_code").
+  # Raises on failure. Call wifi_disconnect when done: Wi-Fi draws a lot.
+  def wifi_connect
+    config = self.config
+    raise "No ssid in #{CONFIG_PATH}" unless config["ssid"]
     ssid = config["ssid"].to_s
     password = config["password"].to_s
-    host = (config["ntp_server"] || "pool.ntp.org").to_s
-    utc_offset = (config["utc_offset"] || 9).to_i
-
     wifi = Network::WiFi
     unless wifi.initialized?
       raise "Wi-Fi init failed" unless wifi.init((config["country_code"] || "JP").to_s)
@@ -49,20 +45,36 @@ class TWatch
     auth = password.empty? ? Network::WiFi::Auth::OPEN : Network::WiFi::Auth::WPA2_MIXED_PSK
     connected = false
     begin
-      begin
-        connected = wifi.connect_timeout(ssid, password.empty? ? nil : password, auth, 15)
-      rescue Network::ConnectTimeout
-        connected = false
-      end
-      raise "Can't join #{ssid}" unless connected
+      connected = wifi.connect_timeout(ssid, password.empty? ? nil : password, auth, 15)
+    rescue Network::ConnectTimeout
+      connected = false
+    end
+    raise "Can't join #{ssid}" unless connected
+    @wifi_connected = true
 
-      wait = 0
-      until wifi.link_connected?
-        raise "No IP address" if 50 <= wait
-        sleep_ms 100
-        wait += 1
+    wait = 0
+    until wifi.link_connected?
+      if 50 <= wait
+        wifi_disconnect
+        raise "No IP address"
       end
+      sleep_ms 100
+      wait += 1
+    end
+    true
+  end
 
+  def wifi_disconnect
+    Network::WiFi.disconnect if @wifi_connected
+    @wifi_connected = false
+  end
+
+  # Returns a short message for the screen. Raises on failure.
+  def sync_time
+    host = (config["ntp_server"] || "pool.ntp.org").to_s
+    utc_offset = (config["utc_offset"] || 9).to_i
+    wifi_connect
+    begin
       unixtime = nil
       tries = 0
       while unixtime.nil?
@@ -83,7 +95,7 @@ class TWatch
       @rtc.set(ymd[0], ymd[1], ymd[2], secs / 3600, (secs / 60) % 60, secs % 60)
       sprintf("Synced %02d:%02d", secs / 3600, (secs / 60) % 60)
     ensure
-      wifi.disconnect if connected # Wi-Fi draws a lot; only keep it for the sync
+      wifi_disconnect
     end
   end
 

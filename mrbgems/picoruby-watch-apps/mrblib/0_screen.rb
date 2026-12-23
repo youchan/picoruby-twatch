@@ -8,7 +8,7 @@ require "twatch"
 #   handle(ev)  a TouchScreen::Event other than a left/right swipe
 #   keep_awake? true while the screen must not turn off (e.g. a running timer)
 #   alarm_at    when to wake the watch for this screen (e.g. a pomodoro phase ends)
-#   alarm(ms)   called at that time (the screen has been turned on and shown)
+#   alarm(ms)   called at that time; true = turn the screen on and show this screen
 class WatchScreen
   GRAY   = ST7789.color(160, 160, 160)
   YELLOW = ST7789.color(255, 200, 0)
@@ -43,13 +43,14 @@ class WatchScreen
   end
 
   # Machine.board_millis at which this screen wants the watch woken up from
-  # sleep (nil = never). WatchApp then turns the screen on, shows this screen
-  # and calls alarm(ms).
+  # sleep (nil = never). WatchApp then calls alarm(ms) while the screen is
+  # still off, and turns the screen on and shows this screen if it returns true.
   def alarm_at
     nil
   end
 
   def alarm(ms)
+    false
   end
 
   # Draws str centered horizontally; char_width is the font cell width x scale

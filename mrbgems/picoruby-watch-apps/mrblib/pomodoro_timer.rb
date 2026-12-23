@@ -56,7 +56,7 @@ class PomodoroTimer < WatchScreen
 
   # The phase is over: buzz and go on to the next one
   def alarm(ms)
-    return unless @state == :running && @end_ms <= ms
+    return false unless @state == :running && @end_ms <= ms
     if @phase == :focus
       3.times do
         @watch.vibrate(400)
@@ -69,6 +69,7 @@ class PomodoroTimer < WatchScreen
       end
     end
     next_phase(Machine.board_millis, true)
+    true
   end
 
   def start

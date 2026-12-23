@@ -15,3 +15,7 @@ presentation_warn_seconds: 60  # turns yellow and vibrates when this much is lef
 # Pomodoro timer (swipe left twice on the clock)
 pomodoro_focus_minutes: 25
 pomodoro_break_minutes: 5
+
+# Notifications pulled over Wi-Fi (see NotificationScreen / tools/notify_server.rb)
+notify_url: http://192.168.1.10:8080/notifications
+notify_interval_minutes: 15
