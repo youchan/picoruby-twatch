@@ -2,6 +2,7 @@
 #
 #   ClockScreen        time, date, battery (picoruby-watch-apps)
 #   PresentationTimer  count-down timer for talks
+#   PomodoroTimer      25 min focus / 5 min break; the watch sleeps in between
 #
 # home/app.rb runs this in its own task, so the R2P2 shell still starts
 # and you can use $watch from irb, e.g. to set the clock:
@@ -53,7 +54,10 @@ screens = [
   ClockScreen.new(watch),
   PresentationTimer.new(watch,
     minutes: (config["presentation_minutes"] || 5).to_i,
-    warn_seconds: (config["presentation_warn_seconds"] || 60).to_i)
+    warn_seconds: (config["presentation_warn_seconds"] || 60).to_i),
+  PomodoroTimer.new(watch,
+    focus_minutes: (config["pomodoro_focus_minutes"] || 25).to_i,
+    break_minutes: (config["pomodoro_break_minutes"] || 5).to_i)
 ]
 $watch_app = WatchApp.new(watch, screens)
 $watch_app.run

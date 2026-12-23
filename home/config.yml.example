@@ -11,3 +11,7 @@ utc_offset: 9   # hours from UTC (9 = JST)
 # Presentation timer (swipe left on the clock)
 presentation_minutes: 5        # initial length
 presentation_warn_seconds: 60  # turns yellow and vibrates when this much is left
+
+# Pomodoro timer (swipe left twice on the clock)
+pomodoro_focus_minutes: 25
+pomodoro_break_minutes: 5

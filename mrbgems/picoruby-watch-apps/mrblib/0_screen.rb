@@ -7,6 +7,8 @@ require "twatch"
 #   update(ms)  every tick (~200ms); ms is Machine.board_millis
 #   handle(ev)  a TouchScreen::Event other than a left/right swipe
 #   keep_awake? true while the screen must not turn off (e.g. a running timer)
+#   alarm_at    when to wake the watch for this screen (e.g. a pomodoro phase ends)
+#   alarm(ms)   called at that time (the screen has been turned on and shown)
 class WatchScreen
   GRAY   = ST7789.color(160, 160, 160)
   YELLOW = ST7789.color(255, 200, 0)
@@ -40,6 +42,16 @@ class WatchScreen
     false
   end
 
+  # Machine.board_millis at which this screen wants the watch woken up from
+  # sleep (nil = never). WatchApp then turns the screen on, shows this screen
+  # and calls alarm(ms).
+  def alarm_at
+    nil
+  end
+
+  def alarm(ms)
+  end
+
   # Draws str centered horizontally; char_width is the font cell width x scale
   def center_text(y, str, char_width, font: "terminus_8x16", scale: 1, color: nil, background: nil)
     x = (display.width - str.length * char_width) / 2
@@ -52,5 +64,45 @@ class WatchScreen
     display.fill_rect(x, y, w, h, color)
     display.text(x + (w - label.length * 12) / 2, y + (h - 24) / 2, label,
                  font: "terminus_12x24", color: ST7789::BLACK, background: color)
+  end
+
+  BIG_Y = 60
+  BIG_H = 64
+
+  # Big "mm:ss" (terminus 16x32 at scale 2) centered at BIG_Y. Remembers what
+  # is shown and redraws only the characters that changed: drawing at scale 2
+  # is slow enough to make touches feel ignored if done every second.
+  # Call forget_big_time when the area was cleared.
+  def draw_big_time(text, color)
+    return if text == @shown && color == @shown_color
+    width = text.length * 32
+    x = (display.width - width) / 2
+    if @shown && width == @shown_width && color == @shown_color
+      # Only redraw the characters that changed (usually just the last digit):
+      # drawing at scale 2 is slow enough to make touches feel ignored
+      i = 0
+      while i < text.length
+        if text[i] != @shown[i]
+          display.text(x + i * 32, BIG_Y, text[i], font: "terminus_16x32", scale: 2, color: color)
+        end
+        i += 1
+      end
+    else
+      # The text gets one character longer in overtime; clear what it leaves
+      if width != @shown_width
+        clear_w = @shown_width < width ? width : @shown_width
+        display.fill_rect((display.width - clear_w) / 2, BIG_Y, clear_w, BIG_H, ST7789::BLACK)
+      end
+      display.text(x, BIG_Y, text, font: "terminus_16x32", scale: 2, color: color)
+    end
+    @shown = text
+    @shown_width = width
+    @shown_color = color
+  end
+
+  def forget_big_time
+    @shown = nil
+    @shown_width = 0
+    @shown_color = nil
   end
 end

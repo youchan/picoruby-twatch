@@ -40,8 +40,7 @@ class PresentationTimer < WatchScreen
 
   def enter
     display.text(8, 4, "TIMER", font: "terminus_12x24", color: GRAY)
-    @shown = nil
-    @shown_width = 0
+    forget_big_time
     redraw_controls
   end
 
@@ -66,12 +65,12 @@ class PresentationTimer < WatchScreen
     if @state == :running
       if !@warned && remaining <= @warn_ms && 0 < remaining
         @warned = true
-        @shown = nil
+        forget_big_time
         @watch.vibrate(300)
       end
       if !@finished && remaining <= 0
         @finished = true
-        @shown = nil
+        forget_big_time
         3.times do
           @watch.vibrate(250)
           sleep_ms 150
@@ -103,7 +102,7 @@ class PresentationTimer < WatchScreen
     @remaining_ms = @minutes * 60_000
     @warned = false
     @finished = false
-    @shown = nil
+    forget_big_time
     redraw_controls
   end
 
@@ -114,7 +113,7 @@ class PresentationTimer < WatchScreen
     m = MAX_MINUTES if MAX_MINUTES < m
     @minutes = m
     @remaining_ms = m * 60_000
-    @shown = nil
+    forget_big_time
   end
 
   def remaining_ms(ms)
@@ -131,30 +130,7 @@ class PresentationTimer < WatchScreen
       text = sprintf("+%02d:%02d", secs / 60, secs % 60)
       color = ST7789::RED
     end
-    return if text == @shown && color == @shown_color
-    width = text.length * 32
-    x = (display.width - width) / 2
-    if @shown && width == @shown_width && color == @shown_color
-      # Only redraw the characters that changed (usually just the last digit):
-      # drawing at scale 2 is slow enough to make touches feel ignored
-      i = 0
-      while i < text.length
-        if text[i] != @shown[i]
-          display.text(x + i * 32, TIME_Y, text[i], font: "terminus_16x32", scale: 2, color: color)
-        end
-        i += 1
-      end
-    else
-      # The text gets one character longer in overtime; clear what it leaves
-      if width != @shown_width
-        clear_w = @shown_width < width ? width : @shown_width
-        display.fill_rect((display.width - clear_w) / 2, TIME_Y, clear_w, TIME_H, ST7789::BLACK)
-      end
-      display.text(x, TIME_Y, text, font: "terminus_16x32", scale: 2, color: color)
-    end
-    @shown = text
-    @shown_width = width
-    @shown_color = color
+    draw_big_time(text, color)
   end
 
   def redraw_controls
@@ -169,8 +145,7 @@ class PresentationTimer < WatchScreen
       t.add_button(:minus, 0, TIME_Y, 40, TIME_H)
       t.add_button(:plus, 200, TIME_Y, 40, TIME_H)
     end
-    @shown = nil
-    @shown_width = 0
+    forget_big_time
 
     status =
       case @state
