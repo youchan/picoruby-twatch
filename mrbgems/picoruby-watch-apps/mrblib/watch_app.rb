@@ -91,8 +91,9 @@ class WatchApp
         end
       end
       if alarm_index && @screens[alarm_index].alarm_at && @screens[alarm_index].alarm_at <= Machine.board_millis
-        wake_up(alarm_index)
-        @screens[alarm_index].alarm(Machine.board_millis)
+        # The screen decides whether this is worth turning the screen on for
+        # (a notification poll that found nothing goes back to sleep)
+        wake_up(alarm_index) if @screens[alarm_index].alarm(Machine.board_millis)
       elsif watch.button_pressed?
         wake_up(@current)
       end

@@ -2,8 +2,15 @@
 # fill in your values. Put new settings here too.
 #
 # Wi-Fi and NTP: the watch face sets the clock from NTP at startup.
-ssid: my-network
-password: secret
+# Wi-Fi networks, tried from the top (e.g. home first, then phone tethering).
+# Each missing network costs a few seconds of Wi-Fi on every connection, so
+# put the one you are on most often first.
+wifi:
+  - ssid: my-network
+    password: secret
+  - ssid: my-phone
+    password: secret2
+wifi_timeout_seconds: 10   # per network
 country_code: JP
 ntp_server: ntp.nict.jp
 utc_offset: 9   # hours from UTC (9 = JST)
@@ -15,3 +22,7 @@ presentation_warn_seconds: 60  # turns yellow and vibrates when this much is lef
 # Pomodoro timer (swipe left twice on the clock)
 pomodoro_focus_minutes: 25
 pomodoro_break_minutes: 5
+
+# Notifications pulled over Wi-Fi (see NotificationScreen / tools/notify_server.rb)
+notify_url: http://192.168.1.10:8080/notifications
+notify_interval_minutes: 15
