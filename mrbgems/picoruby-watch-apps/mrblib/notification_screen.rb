@@ -2,6 +2,7 @@ require "machine"
 require "uri"
 require "net/http"
 require "json"
+require "shinonome"
 
 # Notifications pulled from a server over Wi-Fi every interval_minutes.
 #
@@ -15,8 +16,8 @@ require "json"
 #   Authorization: Bearer <notify_token>      (when notify_token is set)
 #   200 [{"id": 12, "title": "Backup", "body": "finished"}, ...]
 #
-# ids must increase; return [] when there is nothing new. The text font is
-# ASCII only (Terminus), so any other character is shown as "?".
+# ids must increase; return [] when there is nothing new. Titles and bodies
+# may be in Japanese (Shinonome); what the font lacks is drawn as a geta mark.
 #
 # An https URL needs ca_file, a PEM file on the watch with the root
 # certificates to trust: the server's certificate is always verified.
@@ -24,6 +25,7 @@ class NotificationScreen < WatchScreen
   MAX_KEPT = 20
   ITEMS_PER_PAGE = 3
   ITEM_H = 64
+  LINE_CELLS = 29   # half-width (8px) characters in a line
 
   attr_reader :items, :last_error
 
@@ -124,7 +126,7 @@ class NotificationScreen < WatchScreen
       next unless n.is_a?(Hash)
       id = n["id"].to_i
       next if id <= @last_id
-      @items.unshift([id, printable(n["title"].to_s), printable(n["body"].to_s)])
+      @items.unshift([id, n["title"].to_s, n["body"].to_s])
       @last_id = id
       count += 1
     end
@@ -149,9 +151,11 @@ class NotificationScreen < WatchScreen
       else
         "not yet"
       end
-    text = clip(printable(text), 16)
+    text = Shinonome.split(text, 16)[0]
     display.fill_rect(104, 8, 136, 16, ST7789::BLACK)
-    display.text(240 - text.length * 8 - 4, 8, text, font: "terminus_8x16", color: @last_error ? ST7789::RED : GRAY)
+    ascii = ascii?(text)
+    x = ascii ? 240 - text.length * 8 - 4 : 108
+    display.text(x, 8, text, font: ascii ? "terminus_8x16" : "shinonome_go16", color: @last_error ? ST7789::RED : GRAY)
   end
 
   def draw_items
@@ -164,33 +168,38 @@ class NotificationScreen < WatchScreen
     while i < ITEMS_PER_PAGE && @scroll + i < @items.size
       item = @items[@scroll + i]
       y = 34 + i * ITEM_H
-      display.text(4, y, clip(item[1], 19), font: "terminus_12x24", color: YELLOW)
-      body = item[2]
-      display.text(4, y + 26, clip(body, 29), font: "terminus_8x16")
-      display.text(4, y + 42, clip(body[29, 29].to_s, 29), font: "terminus_8x16") if 29 < body.length
+      draw_title(y, item[1])
+      line = Shinonome.split(item[2], LINE_CELLS)
+      draw_line(y + 26, line[0])
+      draw_line(y + 42, Shinonome.split(line[1], LINE_CELLS)[0])
       display.fill_rect(4, y + ITEM_H - 3, 232, 1, ST7789.color(60, 60, 60))
       i += 1
     end
   end
 
-  # The font can't draw anything but printable ASCII (drawing it raises), so
-  # one "?" stands in for each other character. Goes by bytes: 0x80..0xBF
-  # continue a UTF-8 character that has already got its "?".
-  def printable(str)
-    result = ""
+  # Titles are 24px high in ASCII and 16px, in the middle of that, otherwise
+  def draw_title(y, title)
+    if ascii?(title)
+      display.text(4, y, clip(title, 19), font: "terminus_12x24", color: YELLOW)
+    else
+      display.text(4, y + 4, Shinonome.split(title, LINE_CELLS)[0], font: "shinonome_go16", color: YELLOW)
+    end
+  end
+
+  def draw_line(y, text)
+    display.text(4, y, text, font: ascii?(text) ? "terminus_8x16" : "shinonome_go16")
+  end
+
+  # Whether Terminus can draw it: it raises for anything but printable ASCII
+  def ascii?(str)
     i = 0
-    while i < str.bytesize
+    size = str.bytesize
+    while i < size
       b = str.getbyte(i)
-      if 0x20 <= b && b <= 0x7E
-        result << b.chr
-      elsif b < 0x80
-        result << " "
-      elsif 0xC0 <= b
-        result << "?"
-      end
+      return false if b < 0x20 || 0x7E < b
       i += 1
     end
-    result
+    true
   end
 
   def clip(str, n)
