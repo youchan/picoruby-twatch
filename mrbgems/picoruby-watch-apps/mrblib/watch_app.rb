@@ -32,7 +32,11 @@ class WatchApp
     @current = index
     display = @watch.display
     display.clear(ST7789::BLACK)
-    @screens[@current].enter
+    begin
+      @screens[@current].enter
+    rescue => e
+      report(e)
+    end
     # page dots at the bottom
     n = @screens.size
     i = 0
@@ -65,8 +69,21 @@ class WatchApp
   def run
     show(@current)
     while true
-      step
+      begin
+        step
+      rescue => e
+        report(e)
+        # Let the screen time out even if it fails on every tick
+        sleep_ms UPDATE_MS
+        @awake_ms += UPDATE_MS
+      end
     end
+  end
+
+  # An error in a screen must not end the loop: the watch would freeze with
+  # the button and touch dead until it is powered off.
+  def report(error)
+    puts "watch_app: #{@screens[@current].name}: #{error.message}"
   end
 
   def step
