@@ -16,7 +16,7 @@ require "json"
 #   200 [{"id": 12, "title": "Backup", "body": "finished"}, ...]
 #
 # ids must increase; return [] when there is nothing new. The text font is
-# ASCII only (Terminus).
+# ASCII only (Terminus), so any other character is shown as "?".
 #
 # An https URL needs ca_file, a PEM file on the watch with the root
 # certificates to trust: the server's certificate is always verified.
@@ -124,7 +124,7 @@ class NotificationScreen < WatchScreen
       next unless n.is_a?(Hash)
       id = n["id"].to_i
       next if id <= @last_id
-      @items.unshift([id, n["title"].to_s, n["body"].to_s])
+      @items.unshift([id, printable(n["title"].to_s), printable(n["body"].to_s)])
       @last_id = id
       count += 1
     end
@@ -149,7 +149,7 @@ class NotificationScreen < WatchScreen
       else
         "not yet"
       end
-    text = text[0, 16] if 16 < text.length
+    text = clip(printable(text), 16)
     display.fill_rect(104, 8, 136, 16, ST7789::BLACK)
     display.text(240 - text.length * 8 - 4, 8, text, font: "terminus_8x16", color: @last_error ? ST7789::RED : GRAY)
   end
@@ -171,6 +171,26 @@ class NotificationScreen < WatchScreen
       display.fill_rect(4, y + ITEM_H - 3, 232, 1, ST7789.color(60, 60, 60))
       i += 1
     end
+  end
+
+  # The font can't draw anything but printable ASCII (drawing it raises), so
+  # one "?" stands in for each other character. Goes by bytes: 0x80..0xBF
+  # continue a UTF-8 character that has already got its "?".
+  def printable(str)
+    result = ""
+    i = 0
+    while i < str.bytesize
+      b = str.getbyte(i)
+      if 0x20 <= b && b <= 0x7E
+        result << b.chr
+      elsif b < 0x80
+        result << " "
+      elsif 0xC0 <= b
+        result << "?"
+      end
+      i += 1
+    end
+    result
   end
 
   def clip(str, n)
