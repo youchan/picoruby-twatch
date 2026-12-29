@@ -12,10 +12,14 @@ require "json"
 # Server contract (home/config.yml: notify_url):
 #
 #   GET <notify_url>?since=<id of the newest notification the watch has>
+#   Authorization: Bearer <notify_token>      (when notify_token is set)
 #   200 [{"id": 12, "title": "Backup", "body": "finished"}, ...]
 #
 # ids must increase; return [] when there is nothing new. The text font is
 # ASCII only (Terminus).
+#
+# An https URL needs ca_file, a PEM file on the watch with the root
+# certificates to trust: the server's certificate is always verified.
 class NotificationScreen < WatchScreen
   MAX_KEPT = 20
   ITEMS_PER_PAGE = 3
@@ -23,9 +27,11 @@ class NotificationScreen < WatchScreen
 
   attr_reader :items, :last_error
 
-  def initialize(watch, url:, interval_minutes: 15)
+  def initialize(watch, url:, interval_minutes: 15, token: nil, ca_file: "/home/ca.pem")
     super(watch)
     @url = url
+    @token = token
+    @ca_file = ca_file
     @interval_ms = interval_minutes * 60_000
     @items = []       # newest first: [id, title, body]
     @last_id = 0
@@ -90,15 +96,20 @@ class NotificationScreen < WatchScreen
   def fetch
     sep = @url.include?("?") ? "&" : "?"
     uri = URI.parse("#{@url}#{sep}since=#{@last_id}")
+    headers = {}
+    headers["Authorization"] = "Bearer #{@token}" if @token
     @watch.wifi_connect
     response = nil
     begin
       http = Net::HTTP.new(uri.host, uri.port)
-      http.use_ssl = true if uri.scheme == "https"
+      if uri.scheme == "https"
+        http.use_ssl = true
+        http.ca_file = @ca_file
+      end
       http.open_timeout = 10
       http.read_timeout = 10
       http.start do |h|
-        response = h.get(uri.request_uri)
+        response = h.get(uri.request_uri, headers)
       end
     ensure
       @watch.wifi_disconnect

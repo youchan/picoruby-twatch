@@ -61,9 +61,12 @@ screens = [
     break_minutes: (config["pomodoro_break_minutes"] || 5).to_i)
 ]
 if config["notify_url"]
+  token = config["notify_token"].to_s
   screens << NotificationScreen.new(watch,
     url: config["notify_url"].to_s,
-    interval_minutes: (config["notify_interval_minutes"] || 15).to_i)
+    interval_minutes: (config["notify_interval_minutes"] || 15).to_i,
+    token: token.empty? ? nil : token,
+    ca_file: (config["notify_ca_file"] || "/home/ca.pem").to_s)
 end
 $watch_app = WatchApp.new(watch, screens)
 $watch_app.run

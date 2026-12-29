@@ -25,4 +25,6 @@ pomodoro_break_minutes: 5
 
 # Notifications pulled over Wi-Fi (see NotificationScreen / tools/notify_server.rb)
 notify_url: http://192.168.1.10:8080/notifications
+# notify_token: "secret"        # sent as "Authorization: Bearer ..." (twatch-notifier's read token)
 notify_interval_minutes: 15
+# notify_ca_file: /home/ca.pem  # root certificates for https (default: Let's Encrypt's)
