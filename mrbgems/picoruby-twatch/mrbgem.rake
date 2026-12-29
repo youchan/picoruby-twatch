@@ -15,4 +15,6 @@ MRuby::Gem::Specification.new('picoruby-twatch') do |spec|
   spec.add_dependency 'picoruby-network'
   spec.add_dependency 'picoruby-socket'
   spec.add_dependency 'picoruby-net-ntp'
+  spec.add_dependency 'picoruby-net-http'
+  spec.add_dependency 'picoruby-json'
 end
