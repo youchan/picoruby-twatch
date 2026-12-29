@@ -3,11 +3,19 @@
 #
 #   ruby tools/notify_server.rb [port]          # default 8080
 #
-#   # add a notification (from cron, scripts, ...)
+#   # on this PC: add a notification (from cron, scripts, ...)
 #   curl -X POST -d '{"title":"Backup","body":"finished"}' http://localhost:8080/notifications
 #
-#   # what the watch does every 15 minutes
+#   # on this PC: see what the watch would get
 #   curl 'http://localhost:8080/notifications?since=0'
+#
+# The watch can't reach "localhost" (that is the watch itself). In its
+# home/config.yml, write this PC's address on the LAN (hostname -I):
+#
+#   notify_url: http://192.168.1.10:8080/notifications
+#
+# For trying things out on the LAN only: no https, and notify_token is not
+# checked.
 #
 # Notifications are kept in memory (the last 100) with increasing ids.
 require "socket"
