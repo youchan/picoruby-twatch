@@ -1,13 +1,14 @@
 require "machine"
-require "uri"
-require "net/http"
 require "json"
 require "shinonome"
+require "wifi_fetch"
 
 # Notifications pulled from a server over Wi-Fi every interval_minutes.
 #
-# The watch sleeps in between: alarm_at wakes it at the next poll, it joins
-# Wi-Fi, GETs the URL, disconnects again, and only turns the screen on (and
+# The watch sleeps in between: alarm_at wakes it at the next poll, which goes
+# on in the background (TWatch#fetch_start): joining Wi-Fi and a TLS
+# connection take seconds, or half a minute when the network is bad, and the
+# watch must stay usable meanwhile. The screen only turns on (and the watch
 # vibrates) when something new arrived.
 #
 # Server contract (home/config.yml: notify_url):
@@ -40,6 +41,8 @@ class NotificationScreen < WatchScreen
     @scroll = 0
     @last_error = nil
     @checked_at = nil # "hh:mm"
+    @fetching = false
+    @status_changed = false
     # The boot has just used Wi-Fi for NTP; check a minute later
     @next_poll = Machine.board_millis + 60_000
   end
@@ -52,17 +55,36 @@ class NotificationScreen < WatchScreen
     @next_poll
   end
 
+  # Starts the poll; background picks up the result
   def alarm(ms)
     @next_poll = ms + @interval_ms
+    begin
+      sep = @url.include?("?") ? "&" : "?"
+      headers = {}
+      headers["Authorization"] = "Bearer #{@token}" if @token
+      @watch.fetch_start("#{@url}#{sep}since=#{@last_id}", headers: headers, ca_file: @ca_file)
+      @fetching = true
+    rescue => e
+      finish(e.message)
+    end
+    false
+  end
+
+  def busy?
+    @fetching
+  end
+
+  def background(ms)
+    response = WiFiFetch.take
+    return false unless response
+    @fetching = false
     count = 0
     begin
-      count = fetch
-      @last_error = nil
+      count = receive(response[0], response[1])
+      finish(nil)
     rescue => e
-      @last_error = e.message
-      puts "notify: #{e.message}"
+      finish(e.message)
     end
-    record_check_time
     return false if count == 0
     @scroll = 0
     2.times do
@@ -70,6 +92,13 @@ class NotificationScreen < WatchScreen
       sleep_ms 120
     end
     true
+  end
+
+  def finish(error)
+    @last_error = error
+    puts "notify: #{error}" if error
+    record_check_time
+    @status_changed = true
   end
 
   # Polls now (also from irb: $watch_app.screens.last.poll_now)
@@ -83,6 +112,10 @@ class NotificationScreen < WatchScreen
     draw_items
   end
 
+  def update(ms)
+    draw_status if @status_changed
+  end
+
   def handle(event)
     return unless event.swipe?
     if event.direction == :up && @scroll + ITEMS_PER_PAGE < @items.size
@@ -94,31 +127,11 @@ class NotificationScreen < WatchScreen
     end
   end
 
-  # Returns how many new notifications arrived
-  def fetch
-    sep = @url.include?("?") ? "&" : "?"
-    uri = URI.parse("#{@url}#{sep}since=#{@last_id}")
-    headers = {}
-    headers["Authorization"] = "Bearer #{@token}" if @token
-    @watch.wifi_connect
-    response = nil
-    begin
-      http = Net::HTTP.new(uri.host, uri.port)
-      if uri.scheme == "https"
-        http.use_ssl = true
-        http.ca_file = @ca_file
-      end
-      http.open_timeout = 10
-      http.read_timeout = 10
-      http.start do |h|
-        response = h.get(uri.request_uri, headers)
-      end
-    ensure
-      @watch.wifi_disconnect
-    end
-    raise "No response" unless response
-    raise "HTTP #{response.code}" unless response.code.to_s == "200"
-    list = JSON.parse(response.body.to_s)
+  # Takes the response; returns how many new notifications arrived
+  def receive(status, body)
+    raise body if status == 0 # no response: the reason
+    raise "HTTP #{status}" unless status == 200
+    list = JSON.parse(body)
     raise "Not a JSON array" unless list.is_a?(Array)
 
     count = 0
@@ -143,6 +156,7 @@ class NotificationScreen < WatchScreen
   end
 
   def draw_status
+    @status_changed = false
     text =
       if @last_error
         "err " + @last_error

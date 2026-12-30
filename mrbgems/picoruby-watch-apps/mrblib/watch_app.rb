@@ -12,6 +12,7 @@ class WatchApp
   TICK_MS = 30        # touch polling interval (swipes need a fast poll)
   UPDATE_MS = 200     # screens are redrawn at this interval
   SLEEP_POLL_MS = 500 # how often the button is checked while asleep
+  BUSY_POLL_MS = 100  # the same while a screen is busy in the background
 
   attr_reader :screens, :current
 
@@ -86,22 +87,43 @@ class WatchApp
     puts "watch_app: #{@screens[@current].name}: #{error.message}"
   end
 
+  # Index of a screen that is busy in the background, or nil
+  def busy_index
+    i = 0
+    while i < @screens.size
+      return i if @screens[i].busy?
+      i += 1
+    end
+    nil
+  end
+
   def step
     watch = @watch
     touch = watch.touch
+    busy = busy_index
+    if busy && @screens[busy].background(Machine.board_millis)
+      if !watch.screen_on?
+        wake_up(busy)
+      elsif busy == @current || !@screens[@current].keep_awake?
+        @awake_ms = 0
+        show(busy)
+      end
+    end
     unless watch.screen_on?
       # Asleep: light-sleep between checks of the button. Light sleep stops
       # the UART too, so stay awake while USB is connected (the terminal keeps
       # working, and the battery is charging anyway).
       # A screen's alarm (e.g. a pomodoro phase ending) cuts the sleep short.
+      # Light sleep would also stop what a busy screen does in the background.
       alarm_index = next_alarm_index
       wait = SLEEP_POLL_MS
       if alarm_index
         until_alarm = @screens[alarm_index].alarm_at - Machine.board_millis
         wait = until_alarm if until_alarm < wait
       end
+      wait = BUSY_POLL_MS if busy && BUSY_POLL_MS < wait
       if 0 < wait
-        if watch.power.vbus_present?
+        if busy || watch.power.vbus_present?
           sleep_ms wait
         else
           Machine.sleep(deep: false, source: :timer, ms: wait)

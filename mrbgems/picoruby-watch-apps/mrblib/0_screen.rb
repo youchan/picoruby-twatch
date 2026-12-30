@@ -9,6 +9,8 @@ require "twatch"
 #   keep_awake? true while the screen must not turn off (e.g. a running timer)
 #   alarm_at    when to wake the watch for this screen (e.g. a pomodoro phase ends)
 #   alarm(ms)   called at that time; true = turn the screen on and show this screen
+#   busy?       true while something started by alarm goes on in the background
+#   background(ms) every tick while busy, screen on or off; true = like alarm
 class WatchScreen
   GRAY   = ST7789.color(160, 160, 160)
   YELLOW = ST7789.color(255, 200, 0)
@@ -50,6 +52,17 @@ class WatchScreen
   end
 
   def alarm(ms)
+    false
+  end
+
+  # While true (e.g. a fetch over Wi-Fi), WatchApp keeps out of light sleep and
+  # calls background(ms) at every tick, whichever screen is shown. Returning
+  # true shows this screen, turning the display on if it is off.
+  def busy?
+    false
+  end
+
+  def background(ms)
     false
   end
 

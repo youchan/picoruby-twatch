@@ -2,6 +2,8 @@ require "yaml"
 require "network"
 require "net/ntp"
 require "socket"
+require "uri"
+require "wifi_fetch"
 
 # Setting the RTC from NTP over Wi-Fi.
 #
@@ -67,12 +69,13 @@ class TWatch
   def wifi_connect
     networks = wifi_networks
     raise "No Wi-Fi in #{CONFIG_PATH}" if networks.empty?
+    raise "Wi-Fi is busy" if WiFiFetch.busy?
     wifi = Network::WiFi
-    unless wifi.initialized?
-      raise "Wi-Fi init failed" unless wifi.init((config["country_code"] || "JP").to_s)
-    end
-    wifi.enable_sta_mode
-    timeout = (config["wifi_timeout_seconds"] || 10).to_i
+    wifi_init
+    timeout = wifi_timeout_seconds
+    # A join often fails right after the driver has started, though the
+    # network is there: go through the list twice
+    networks += networks
     tried = []
     i = 0
     while i < networks.size
@@ -104,7 +107,35 @@ class TWatch
       end
       return ssid
     end
-    raise "Can't join " + tried.join("/")
+    raise "Can't join " + tried.uniq.join("/")
+  end
+
+  def wifi_init
+    wifi = Network::WiFi
+    unless wifi.initialized?
+      raise "Wi-Fi init failed" unless wifi.init((config["country_code"] || "JP").to_s)
+    end
+    wifi.enable_sta_mode
+  end
+
+  def wifi_timeout_seconds
+    (config["wifi_timeout_seconds"] || 10).to_i
+  end
+
+  # GETs url over Wi-Fi in the background, see WiFiFetch for the result.
+  # ca_file: PEM file with the root certificates to trust, for https.
+  def fetch_start(url, headers: {}, ca_file: nil)
+    networks = wifi_networks
+    raise "No Wi-Fi in #{CONFIG_PATH}" if networks.empty?
+    uri = URI.parse(url)
+    ca_pem = nil
+    if uri.scheme == "https"
+      raise "No CA file" unless ca_file && File.file?(ca_file)
+      ca_pem = File.open(ca_file, "r") { |f| f.read.to_s }
+    end
+    wifi_init
+    WiFiFetch.start(networks, uri.host, uri.port, uri.request_uri,
+                    headers: headers, ca_pem: ca_pem, wifi_timeout_ms: wifi_timeout_seconds * 1000)
   end
 
   def wifi_disconnect
