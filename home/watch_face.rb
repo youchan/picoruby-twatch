@@ -13,12 +13,12 @@
 # Power saving: the screen turns off after $screen_timeout_ms without a
 # touch or a press of the side button (not while the timer runs), and the
 # ESP32 then light-sleeps (the whole VM stops, the shell too) until the
-# button is pressed again. While USB is connected it does not light-sleep,
-# so the terminal keeps working. A press while the screen is on turns it
-# off right away.
+# button is pressed again. While USB is connected the screen stays on and it
+# does not light-sleep, so the terminal keeps working. A press while the
+# screen is on turns it off right away, on USB too.
 #
 #   $screen_timeout_ms = 30_000  # keep the screen on longer
-#   $screen_timeout_ms = 0       # never turn it off (e.g. while using irb)
+#   $screen_timeout_ms = 0       # never turn it off (on battery too)
 #   $watch.brightness = 50
 #
 # Settings in home/config.yml (see home/config.yml.example): Wi-Fi/NTP (the
