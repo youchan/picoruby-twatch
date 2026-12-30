@@ -45,8 +45,9 @@ class WatchScreen
   end
 
   # Machine.board_millis at which this screen wants the watch woken up from
-  # sleep (nil = never). WatchApp then calls alarm(ms) while the screen is
-  # still off, and turns the screen on and shows this screen if it returns true.
+  # sleep (nil = never). WatchApp then calls alarm(ms), whether the screen is
+  # on or off, and turns the screen on and shows this screen if it returns true
+  # (a screen that must stay awake, like a running timer, is not replaced).
   def alarm_at
     nil
   end

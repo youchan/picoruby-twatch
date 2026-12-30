@@ -4,6 +4,10 @@ require "machine"
 # timeout turn the screen off, and the ESP32 light-sleeps while it is off
 # until the button is pressed or a screen's alarm_at comes (WatchScreen).
 #
+# While USB power is connected there is no timeout: connecting it turns the
+# screen on, and it stays on until the button is pressed. The timeout starts
+# when USB is disconnected.
+#
 #   WatchApp.new(watch, [ClockScreen.new(watch), PresentationTimer.new(watch)]).run
 #
 # (mruby/c has no lambdas, so this is a class rather than closures in
@@ -13,6 +17,7 @@ class WatchApp
   UPDATE_MS = 200     # screens are redrawn at this interval
   SLEEP_POLL_MS = 500 # how often the button is checked while asleep
   BUSY_POLL_MS = 100  # the same while a screen is busy in the background
+  USB_POLL_MS = 200   # how often USB power is checked
 
   attr_reader :screens, :current
 
@@ -22,6 +27,8 @@ class WatchApp
     @current = 0
     @awake_ms = 0
     @next_update = 0
+    @usb = false
+    @next_usb_check = 0
   end
 
   # $screen_timeout_ms (0 = never) is read every tick so it can be changed from irb
@@ -97,9 +104,20 @@ class WatchApp
     nil
   end
 
+  # Turns the screen on when USB power has just been connected
+  def check_usb
+    now = Machine.board_millis
+    return if now < @next_usb_check
+    @next_usb_check = now + USB_POLL_MS
+    was = @usb
+    @usb = @watch.power.vbus_present?
+    wake_up(@current) if @usb && !was && !@watch.screen_on?
+  end
+
   def step
     watch = @watch
     touch = watch.touch
+    check_usb
     busy = busy_index
     if busy && @screens[busy].background(Machine.board_millis)
       if !watch.screen_on?
@@ -123,7 +141,7 @@ class WatchApp
       end
       wait = BUSY_POLL_MS if busy && BUSY_POLL_MS < wait
       if 0 < wait
-        if busy || watch.power.vbus_present?
+        if busy || @usb
           sleep_ms wait
         else
           Machine.sleep(deep: false, source: :timer, ms: wait)
@@ -144,6 +162,18 @@ class WatchApp
       watch.screen_off
       return
     end
+    # Alarms come while the screen is on too: on USB it may never turn off
+    alarm_index = next_alarm_index
+    if alarm_index && @screens[alarm_index].alarm_at <= Machine.board_millis
+      if @screens[alarm_index].alarm(Machine.board_millis)
+        @awake_ms = 0
+        # A running timer keeps its place, but the alarm may have drawn over it
+        show(screen.keep_awake? ? @current : alarm_index)
+      end
+      return
+    end
+
+    @awake_ms = 0 if @usb
     timeout = screen_timeout_ms
     if 0 < timeout && timeout <= @awake_ms && !screen.keep_awake?
       watch.screen_off
